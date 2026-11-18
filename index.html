@@ -5791,13 +5791,67 @@ function shootDuck(idx) {
     }
 
     function openEditCriteriaModal() {
-      const newName = prompt("Nhập tên tiêu chí khen mới:");
-      if (!newName) return;
-      const newPoints = parseInt(prompt("Nhập số điểm cộng:", "5")) || 5;
-      customCriteriaPos.push({ id: `pos_${Date.now()}`, icon: "⭐", name: newName, points: newPoints });
-      appStorage.setItem('lophanhphuc_crit_pos_v4', JSON.stringify(customCriteriaPos));
-      renderHonorCriteriaButtons();
-      showToast(`Đã thêm tiêu chí mới: ${newName} (+${newPoints} điểm)!`);
+      // Quản lý tiêu chí ở cấp lớp: chỉnh một lần, dùng chung cho tất cả học sinh.
+      // Modal này chỉ thay đổi danh mục; tuyệt đối không thay đổi số tim/lịch sử của học sinh.
+      let modal = document.getElementById('classWideCriteriaEditor');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'classWideCriteriaEditor';
+        modal.style.cssText = 'position:fixed;inset:0;z-index:16000;background:rgba(15,23,42,.72);display:flex;align-items:center;justify-content:center;padding:14px;';
+        modal.innerHTML = '<div style="background:#fff;width:min(980px,100%);max-height:92vh;overflow:auto;border-radius:22px;padding:20px;box-shadow:0 24px 80px #0005"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div><h2 style="font-size:21px;font-weight:900;color:#831843">⚙️ QUẢN LÝ TIÊU CHÍ CHUNG CỦA LỚP</h2><p style="font-size:13px;color:#64748b;margin-top:5px">Cô sửa một lần, danh sách mới áp dụng cho tất cả học sinh. Không làm thay đổi số tim đã ghi nhận.</p></div><button type="button" id="classCriteriaClose" style="font-size:26px;padding:4px 12px;border-radius:12px;background:#f1f5f9">×</button></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-top:18px"><section><h3 style="font-weight:900;color:#047857;margin-bottom:8px">⭐ TIÊU CHÍ CỘNG TIM</h3><div id="classCriteriaPositive" style="display:grid;gap:8px"></div><button type="button" id="classCriteriaAddPositive" style="margin-top:10px;padding:9px 12px;border-radius:10px;background:#dcfce7;color:#166534;font-weight:800">＋ Thêm tiêu chí cộng</button></section><section><h3 style="font-weight:900;color:#be123c;margin-bottom:8px">⚠️ TIÊU CHÍ TRỪ TIM</h3><div id="classCriteriaNegative" style="display:grid;gap:8px"></div><button type="button" id="classCriteriaAddNegative" style="margin-top:10px;padding:9px 12px;border-radius:10px;background:#ffe4e6;color:#9f1239;font-weight:800">＋ Thêm tiêu chí trừ</button></section></div><div style="display:flex;justify-content:flex-end;gap:9px;margin-top:20px;border-top:1px solid #e2e8f0;padding-top:14px"><button type="button" id="classCriteriaCancel" style="padding:10px 16px;border-radius:10px;background:#f1f5f9;font-weight:800">Hủy</button><button type="button" id="classCriteriaSave" style="padding:10px 18px;border-radius:10px;background:#db2777;color:white;font-weight:900">💾 LƯU TIÊU CHÍ CHUNG</button></div></div>';
+        document.body.appendChild(modal);
+      }
+      const posDraft = JSON.parse(JSON.stringify(customCriteriaPos || []));
+      const negDraft = JSON.parse(JSON.stringify(customCriteriaNeg || []));
+      const renderRows = (list, target, sign) => {
+        const box = modal.querySelector(target);
+        box.innerHTML = '';
+        list.forEach((item, index) => {
+          const row = document.createElement('div');
+          row.style.cssText = 'display:grid;grid-template-columns:42px minmax(90px,1fr) 82px 34px;gap:6px;align-items:center;padding:8px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc';
+          const icon = document.createElement('input'); icon.value = item.icon || (sign > 0 ? '⭐' : '⚠️'); icon.title = 'Biểu tượng'; icon.style.cssText = 'width:100%;min-width:0;padding:8px;border:1px solid #cbd5e1;border-radius:8px;text-align:center';
+          const name = document.createElement('input'); name.value = item.name || ''; name.placeholder = 'Tên tiêu chí'; name.style.cssText = 'width:100%;min-width:0;padding:8px;border:1px solid #cbd5e1;border-radius:8px';
+          const points = document.createElement('input'); points.type = 'number'; points.min = '1'; points.step = '1'; points.value = Math.abs(Number(item.points) || 1); points.title = 'Số tim'; points.style.cssText = 'width:100%;min-width:0;padding:8px;border:1px solid #cbd5e1;border-radius:8px;text-align:center';
+          const del = document.createElement('button'); del.type = 'button'; del.textContent = '🗑'; del.title = 'Xóa tiêu chí'; del.style.cssText = 'padding:7px;border-radius:8px;background:#ffe4e6';
+          del.onclick = () => { list.splice(index, 1); renderRows(list, target, sign); };
+          row.append(icon, name, points, del);
+          row._fields = { icon, name, points, item };
+          box.appendChild(row);
+        });
+      };
+      const collectRows = (target, sign) => [...modal.querySelector(target).children].map(row => {
+        const f = row._fields;
+        const n = Math.max(1, Math.floor(Math.abs(Number(f.points.value) || 1)));
+        return { id: f.item.id || (sign > 0 ? 'pos_' : 'neg_') + Date.now() + '_' + Math.random().toString(36).slice(2,7), icon: f.icon.value.trim() || (sign > 0 ? '⭐' : '⚠️'), name: f.name.value.trim() || 'Tiêu chí mới', points: sign * n };
+      });
+      renderRows(posDraft, '#classCriteriaPositive', 1);
+      renderRows(negDraft, '#classCriteriaNegative', -1);
+      const close = () => modal.remove();
+      modal.querySelector('#classCriteriaClose').onclick = close;
+      modal.querySelector('#classCriteriaCancel').onclick = close;
+      modal.querySelector('#classCriteriaAddPositive').onclick = () => { posDraft.push({id:'pos_'+Date.now(),icon:'⭐',name:'Tiêu chí mới',points:1}); renderRows(posDraft,'#classCriteriaPositive',1); };
+      modal.querySelector('#classCriteriaAddNegative').onclick = () => { negDraft.push({id:'neg_'+Date.now(),icon:'⚠️',name:'Tiêu chí mới',points:-1}); renderRows(negDraft,'#classCriteriaNegative',-1); };
+      modal.querySelector('#classCriteriaSave').onclick = () => {
+        const nextPos = collectRows('#classCriteriaPositive', 1);
+        const nextNeg = collectRows('#classCriteriaNegative', -1);
+        if (!nextPos.length && !nextNeg.length) { showToast('Cần giữ lại ít nhất một tiêu chí.'); return; }
+        customCriteriaPos = nextPos;
+        customCriteriaNeg = nextNeg;
+        try {
+          appStorage.setItem('lophanhphuc_crit_pos_v4', JSON.stringify(customCriteriaPos));
+          appStorage.setItem('lophanhphuc_crit_neg_v4', JSON.stringify(customCriteriaNeg));
+          if (typeof saveActiveClassSnapshot === 'function') saveActiveClassSnapshot();
+          if (typeof scheduleCentralClassSync === 'function') scheduleCentralClassSync();
+          if (typeof renderHonorCriteriaButtons === 'function') renderHonorCriteriaButtons();
+          if (typeof renderAllViews === 'function') renderAllViews();
+          showToast('Đã lưu tiêu chí chung cho toàn bộ học sinh trong lớp. Số tim và lịch sử của các em được giữ nguyên.');
+          close();
+        } catch (error) {
+          console.error('Không lưu được tiêu chí chung:', error);
+          showToast('Chưa lưu được tiêu chí. Cô kiểm tra kết nối rồi thử lại.');
+        }
+      };
+      modal.style.display = 'flex';
     }
 
     function openAddGalleryItemModal() {
