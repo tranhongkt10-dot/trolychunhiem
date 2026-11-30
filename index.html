@@ -2051,11 +2051,15 @@ body.lhp-hide-nav>nav{display:none!important}
             <input type="range" min="40" max="90" value="65" oninput="updateNoiseThreshold(this.value)" class="w-32 accent-pink-500" />
           </div>
 
-          <div class="flex justify-center gap-3 pt-2">
+          <div class="flex flex-wrap justify-center gap-3 pt-2">
             <button onclick="toggleNoiseMeter()" id="noiseMeterBtn" class="px-6 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-black text-xs shadow hover:scale-105 active:scale-95 transition-all flex items-center gap-2">
               <span>🎤 BẬT ĐO TIẾNG ỒN</span>
             </button>
+            <button onclick="testNoiseWarning()" id="noiseWarningTestBtn" class="px-5 py-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl font-black text-xs shadow transition-all">
+              🔊 NGHE THỬ CẢNH BÁO
+            </button>
           </div>
+          <p id="noiseWarningHint" class="text-[11px] text-gray-300" aria-live="polite">Khi vượt ngưỡng, hệ thống phát tiếng báo hiệu và đọc lời nhắc bằng tiếng Việt.</p>
         </div>
 
         <!-- TRÀNG PHÁO TAY CẢ LỚP -->
@@ -3145,29 +3149,98 @@ Bố mẹ vui lòng giữ riêng đường link này và không chia sẻ công 
       }
     }
 
-    // Cảnh báo bằng tiếng bíp ngắn: 1 tiếng (nhẹ), 2 tiếng (vừa), 3 tiếng (nghiêm trọng).
-    function playNoiseWarning(level) {
-      if (!noiseAudioCtx || noiseAudioCtx.state !== 'running') return;
-      const count = level === 1 ? 1 : level === 2 ? 2 : 3;
-      const frequency = level === 1 ? 660 : level === 2 ? 820 : 1040;
-      const volume = level === 1 ? 0.055 : level === 2 ? 0.075 : 0.095;
-      const startAt = noiseAudioCtx.currentTime + 0.03;
-
-      for (let i = 0; i < count; i++) {
-        const start = startAt + i * 0.24;
-        const oscillator = noiseAudioCtx.createOscillator();
-        const gain = noiseAudioCtx.createGain();
-        oscillator.type = 'sine';
-        oscillator.frequency.setValueAtTime(frequency, start);
-        gain.gain.setValueAtTime(0.0001, start);
-        gain.gain.exponentialRampToValueAtTime(volume, start + 0.025);
-        gain.gain.setValueAtTime(volume, start + 0.12);
-        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.17);
-        oscillator.connect(gain);
-        gain.connect(noiseAudioCtx.destination);
-        oscillator.start(start);
-        oscillator.stop(start + 0.18);
+    // Cảnh báo kép: tiếng báo hiệu rõ + lời nhắc tiếng Việt.
+    let noiseWarningSpeaking = false;
+    function speakNoiseWarning(level, testOnly = false) {
+      if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
+        const badge = document.getElementById('noiseWarningHint');
+        if (badge) badge.textContent = 'Trình duyệt chưa hỗ trợ đọc lời cảnh báo. Cô hãy dùng Chrome hoặc Edge.';
+        return;
       }
+      if (noiseWarningSpeaking) window.speechSynthesis.cancel();
+      noiseWarningSpeaking = true;
+      const phrases = {
+        1: 'Các em chú ý, lớp mình hơi ồn. Chúng ta nói nhỏ lại nhé!',
+        2: 'Các em trật tự nào! Hãy dừng nói chuyện và chú ý bài học.',
+        3: 'Lớp mình đang rất ồn! Tất cả dừng nói chuyện, giữ im lặng ngay nhé!'
+      };
+      const utterance = new SpeechSynthesisUtterance(testOnly
+        ? 'Các em im lặng nhé! Lớp ồn quá, các em trật tự nào!'
+        : (phrases[level] || phrases[1]));
+      utterance.lang = 'vi-VN';
+      utterance.volume = 1;
+      utterance.rate = 0.88;
+      utterance.pitch = 1.08;
+      const chooseVietnameseVoice = () => {
+        const voices = window.speechSynthesis.getVoices();
+        const vi = voices.find(v => /^vi([-_]|$)/i.test(v.lang)) ||
+                   voices.find(v => /vietnamese|tiếng việt/i.test(v.name));
+        if (vi) utterance.voice = vi;
+      };
+      chooseVietnameseVoice();
+      utterance.onstart = () => {
+        const hint = document.getElementById('noiseWarningHint');
+        if (hint) hint.textContent = '🔊 Đang phát lời cảnh báo tiếng Việt…';
+      };
+      utterance.onend = () => {
+        noiseWarningSpeaking = false;
+        const hint = document.getElementById('noiseWarningHint');
+        if (hint) hint.textContent = 'Đã phát xong lời cảnh báo.';
+      };
+      utterance.onerror = (event) => {
+        noiseWarningSpeaking = false;
+        const hint = document.getElementById('noiseWarningHint');
+        if (hint) hint.textContent = 'Không đọc được lời cảnh báo (' + (event.error || 'lỗi giọng nói') + '). Kiểm tra giọng Tiếng Việt trong Windows.';
+      };
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(utterance);
+      if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+    }
+
+    function playNoiseWarning(level, testOnly = false) {
+      // Tiếng báo hiệu dùng Web Audio, phát khi trình duyệt đã cho phép âm thanh.
+      if (noiseAudioCtx && noiseAudioCtx.state === 'running') {
+        const count = testOnly ? 2 : (level === 1 ? 2 : level === 2 ? 3 : 4);
+        const frequency = level === 1 ? 720 : level === 2 ? 880 : 1040;
+        const volume = level === 1 ? 0.14 : level === 2 ? 0.19 : 0.23;
+        const startAt = noiseAudioCtx.currentTime + 0.03;
+        for (let i = 0; i < count; i++) {
+          const start = startAt + i * 0.27;
+          const oscillator = noiseAudioCtx.createOscillator();
+          const gain = noiseAudioCtx.createGain();
+          oscillator.type = 'sine';
+          oscillator.frequency.setValueAtTime(frequency, start);
+          gain.gain.setValueAtTime(0.0001, start);
+          gain.gain.exponentialRampToValueAtTime(volume, start + 0.025);
+          gain.gain.setValueAtTime(volume, start + 0.15);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.21);
+          oscillator.connect(gain);
+          gain.connect(noiseAudioCtx.destination);
+          oscillator.start(start);
+          oscillator.stop(start + 0.22);
+        }
+      } else if (testOnly) {
+        // Nút nghe thử vẫn có tiếng báo hiệu nếu chưa bật micro.
+        try {
+          const ctx = new (window.AudioContext || window.webkitAudioContext)();
+          ctx.resume().then(() => {
+            const osc = ctx.createOscillator(), gain = ctx.createGain();
+            osc.type = 'sine'; osc.frequency.value = 880;
+            gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime + 0.03);
+            gain.gain.setValueAtTime(0.2, ctx.currentTime + 0.18);
+            gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.25);
+            osc.connect(gain); gain.connect(ctx.destination);
+            osc.start(); osc.stop(ctx.currentTime + 0.26);
+            setTimeout(() => ctx.close(), 500);
+          });
+        } catch (e) { console.warn('Không phát được tiếng báo hiệu:', e); }
+      }
+      speakNoiseWarning(level, testOnly);
+    }
+
+    function testNoiseWarning() {
+      playNoiseWarning(2, true);
     }
 
     function getNoiseAlertLevel(db) {
