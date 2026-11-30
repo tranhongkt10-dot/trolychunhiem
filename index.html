@@ -3153,34 +3153,28 @@ Bố mẹ vui lòng giữ riêng đường link này và không chia sẻ công 
     let noiseWarningSpeaking = false;
     function speakNoiseWarning(level, testOnly = false) {
       if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
-        const badge = document.getElementById('noiseWarningHint');
-        if (badge) badge.textContent = 'Trình duyệt chưa hỗ trợ đọc lời cảnh báo. Cô hãy dùng Chrome hoặc Edge.';
+        const hint = document.getElementById('noiseWarningHint');
+        if (hint) hint.textContent = 'Trình duyệt chưa hỗ trợ đọc lời cảnh báo. Cô hãy dùng Chrome hoặc Edge.';
         return;
       }
       if (noiseWarningSpeaking) window.speechSynthesis.cancel();
       noiseWarningSpeaking = true;
-      const phrases = {
-        1: 'Các em chú ý, lớp mình hơi ồn. Chúng ta nói nhỏ lại nhé!',
-        2: 'Các em trật tự nào! Hãy dừng nói chuyện và chú ý bài học.',
-        3: 'Lớp mình đang rất ồn! Tất cả dừng nói chuyện, giữ im lặng ngay nhé!'
-      };
-      const utterance = new SpeechSynthesisUtterance(testOnly
-        ? 'Các em im lặng nhé! Lớp ồn quá, các em trật tự nào!'
-        : (phrases[level] || phrases[1]));
+      const utterance = new SpeechSynthesisUtterance('Lớp ồn quá, các em trật tự nào.');
       utterance.lang = 'vi-VN';
       utterance.volume = 1;
       utterance.rate = 0.88;
-      utterance.pitch = 1.08;
-      const chooseVietnameseVoice = () => {
+      utterance.pitch = 1.05;
+      const chooseTeacherVoice = () => {
         const voices = window.speechSynthesis.getVoices();
-        const vi = voices.find(v => /^vi([-_]|$)/i.test(v.lang)) ||
-                   voices.find(v => /vietnamese|tiếng việt/i.test(v.name));
-        if (vi) utterance.voice = vi;
+        const vietnamese = voices.filter(v => /^vi([-_]|$)/i.test(v.lang) || /vietnamese|tiếng việt/i.test(v.name));
+        // Ưu tiên giọng nữ tiếng Việt (ví dụ HoaiMy trên một số máy Windows).
+        const teacherVoice = vietnamese.find(v => /hoai.?my|hoài.?my|female|woman|nữ/i.test(v.name)) || vietnamese[0];
+        if (teacherVoice) utterance.voice = teacherVoice;
       };
-      chooseVietnameseVoice();
+      chooseTeacherVoice();
       utterance.onstart = () => {
         const hint = document.getElementById('noiseWarningHint');
-        if (hint) hint.textContent = '🔊 Đang phát lời cảnh báo tiếng Việt…';
+        if (hint) hint.textContent = '🔊 Đang phát lời cô giáo: “Lớp ồn quá, các em trật tự nào.”';
       };
       utterance.onend = () => {
         noiseWarningSpeaking = false;
