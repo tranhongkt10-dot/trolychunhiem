@@ -7556,18 +7556,45 @@ document.addEventListener('DOMContentLoaded',function(){
   const messages=["Các em im lặng nhé!","Lớp ồn quá, các em trật tự nào!"];
   const el=id=>document.getElementById(id);
   function sayNoiseReminder(message){
-    if(!('speechSynthesis' in window)){ if(el('noiseHint'))el('noiseHint').textContent='Trình duyệt này chưa hỗ trợ phát lời nhắc bằng giọng nói.'; return; }
     if(speaking) return;
-    window.speechSynthesis.cancel();
-    const utterance=new SpeechSynthesisUtterance(message);
-    utterance.lang='vi-VN'; utterance.rate=0.92; utterance.pitch=1.05; utterance.volume=1;
-    const voices=window.speechSynthesis.getVoices();
-    const viVoice=voices.find(v=>/^vi(-|_)/i.test(v.lang));
-    if(viVoice) utterance.voice=viVoice;
-    utterance.onstart=()=>{speaking=true;};
-    utterance.onend=()=>{speaking=false;};
-    utterance.onerror=()=>{speaking=false;};
-    window.speechSynthesis.speak(utterance);
+    speaking=true;
+    const speakNow=()=>{
+      if(!('speechSynthesis' in window)){
+        speaking=false;
+        if(el('noiseHint'))el('noiseHint').textContent='Trình duyệt này chưa hỗ trợ phát lời nhắc bằng giọng nói.';
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const utterance=new SpeechSynthesisUtterance(message);
+      utterance.lang='vi-VN'; utterance.rate=0.86; utterance.pitch=1.0; utterance.volume=1.0;
+      const voices=window.speechSynthesis.getVoices();
+      const viVoice=voices.find(v=>/^vi(-|_)/i.test(v.lang));
+      if(viVoice) utterance.voice=viVoice;
+      utterance.onstart=()=>{speaking=true;};
+      utterance.onend=()=>{speaking=false;};
+      utterance.onerror=()=>{speaking=false;};
+      window.speechSynthesis.speak(utterance);
+    };
+    // Hai tiếng chuông báo trước lời nhắc; âm lượng trình duyệt đặt tối đa.
+    if(noiseContext && noiseContext.state==='running'){
+      try{
+        const now=noiseContext.currentTime;
+        const osc=noiseContext.createOscillator();
+        const gain=noiseContext.createGain();
+        osc.type='sine'; osc.frequency.setValueAtTime(880,now);
+        gain.gain.setValueAtTime(0.0001,now);
+        gain.gain.exponentialRampToValueAtTime(0.85,now+0.025);
+        gain.gain.setValueAtTime(0.85,now+0.16);
+        gain.gain.exponentialRampToValueAtTime(0.0001,now+0.22);
+        gain.gain.setValueAtTime(0.0001,now+0.30);
+        gain.gain.exponentialRampToValueAtTime(0.85,now+0.325);
+        gain.gain.setValueAtTime(0.85,now+0.46);
+        gain.gain.exponentialRampToValueAtTime(0.0001,now+0.53);
+        osc.connect(gain); gain.connect(noiseContext.destination);
+        osc.start(now); osc.stop(now+0.55);
+        setTimeout(speakNow,650);
+      }catch(e){speakNow();}
+    }else speakNow();
   }
   function stopNoiseMeter(){
     if(noiseFrame) cancelAnimationFrame(noiseFrame);
