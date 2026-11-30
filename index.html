@@ -3149,57 +3149,36 @@ Bố mẹ vui lòng giữ riêng đường link này và không chia sẻ công 
       }
     }
 
-    // Cảnh báo kép: tiếng báo hiệu rõ + lời nhắc tiếng Việt.
+    // Lời cảnh báo dùng MP3 giọng nữ tiếng Việt đã tải lên cùng thư mục index.html.
     let noiseWarningSpeaking = false;
+    let noiseWarningAudio = null;
     function speakNoiseWarning(level, testOnly = false) {
-      if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
-        const hint = document.getElementById('noiseWarningHint');
-        if (hint) hint.textContent = 'Trình duyệt chưa hỗ trợ đọc lời cảnh báo. Cô hãy dùng Chrome hoặc Edge.';
-        return;
+      const hint = document.getElementById('noiseWarningHint');
+      if (noiseWarningAudio) {
+        noiseWarningAudio.pause();
+        noiseWarningAudio.currentTime = 0;
       }
-      if (noiseWarningSpeaking) window.speechSynthesis.cancel();
       noiseWarningSpeaking = true;
-      const utterance = new SpeechSynthesisUtterance('Lớp ồn quá, các em trật tự nào.');
-      utterance.lang = 'vi-VN';
-      utterance.volume = 1;
-      utterance.rate = 0.88;
-      utterance.pitch = 1.05;
-      const chooseTeacherVoice = () => {
-        const voices = window.speechSynthesis.getVoices();
-        const vietnamese = voices.filter(v => /^vi([-_]|$)/i.test(v.lang) || /vietnamese|tiếng việt/i.test(v.name));
-        // Chỉ chọn giọng nữ đã nhận diện; tuyệt đối không tự rơi về giọng nam.
-        const femalePatterns = /hoai.?my|hoài.?my|female|woman|\bn[uữ]\b|\ban\b|linh|mai|hue|huệ/i;
-        const teacherVoice = vietnamese.find(v => femalePatterns.test(v.name));
-        if (!teacherVoice) {
-          noiseWarningSpeaking = false;
-          const hint = document.getElementById('noiseWarningHint');
-          const available = vietnamese.map(v => v.name).join(', ');
-          if (hint) hint.textContent = available
-            ? 'Máy hiện chưa nhận diện được giọng nữ tiếng Việt nên không phát giọng nam. Giọng tiếng Việt đang có: ' + available + '. Cần chọn/cài giọng nữ trong Windows.'
-            : 'Máy chưa có giọng đọc tiếng Việt. Cần cài giọng nữ tiếng Việt trong Windows.';
-          return false;
-        }
-        utterance.voice = teacherVoice;
-        return true;
-      };
-      if (!chooseTeacherVoice()) return;
-      utterance.onstart = () => {
-        const hint = document.getElementById('noiseWarningHint');
+      noiseWarningAudio = new Audio('./canh-bao-co-giao.mp3');
+      noiseWarningAudio.volume = 1;
+      noiseWarningAudio.onplay = () => {
         if (hint) hint.textContent = '🔊 Đang phát lời cô giáo: “Lớp ồn quá, các em trật tự nào.”';
       };
-      utterance.onend = () => {
+      noiseWarningAudio.onended = () => {
         noiseWarningSpeaking = false;
-        const hint = document.getElementById('noiseWarningHint');
         if (hint) hint.textContent = 'Đã phát xong lời cảnh báo.';
       };
-      utterance.onerror = (event) => {
+      noiseWarningAudio.onerror = () => {
         noiseWarningSpeaking = false;
-        const hint = document.getElementById('noiseWarningHint');
-        if (hint) hint.textContent = 'Không đọc được lời cảnh báo (' + (event.error || 'lỗi giọng nói') + '). Kiểm tra giọng Tiếng Việt trong Windows.';
+        if (hint) hint.textContent = 'Không tải được file giọng nữ. Kiểm tra tệp canh-bao-co-giao.mp3 trong GitHub.';
       };
-      window.speechSynthesis.cancel();
-      window.speechSynthesis.speak(utterance);
-      if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+      const playResult = noiseWarningAudio.play();
+      if (playResult && typeof playResult.catch === 'function') {
+        playResult.catch(() => {
+          noiseWarningSpeaking = false;
+          if (hint) hint.textContent = 'Trình duyệt chưa cho phép phát âm thanh. Cô hãy bấm “NGHE THỬ CẢNH BÁO” một lần.';
+        });
+      }
     }
 
     function playNoiseWarning(level, testOnly = false) {
