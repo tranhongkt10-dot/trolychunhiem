@@ -7556,64 +7556,46 @@ document.addEventListener('DOMContentLoaded',function(){
   const messages=["Các em im lặng nhé!","Lớp ồn quá, các em trật tự nào!"];
   const el=id=>document.getElementById(id);
   function sayNoiseReminder(message){
-    if(speaking) return;
-    if(!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)){
-      if(el('noiseHint'))el('noiseHint').textContent='Trình duyệt này không hỗ trợ đọc lời nhắc. Cô hãy dùng Chrome hoặc Edge.';
+    if(speaking)return;
+    if(!('speechSynthesis' in window)||!('SpeechSynthesisUtterance' in window)){
+      if(el('noiseHint'))el('noiseHint').textContent='Máy/trình duyệt chưa hỗ trợ đọc lời nhắc. Hãy dùng Chrome hoặc Edge.';
       return;
     }
     speaking=true;
     const synth=window.speechSynthesis;
-    synth.cancel();
-    let finished=false;
-    const finish=()=>{if(finished)return;finished=true;speaking=false;};
-    const speakNow=()=>{
-      try{
-        const utterance=new SpeechSynthesisUtterance(message);
-        utterance.lang='vi-VN'; utterance.rate=0.82; utterance.pitch=1.0; utterance.volume=1.0;
-        const voices=synth.getVoices();
-        const viVoice=voices.find(v=>/^vi(-|_)/i.test(v.lang));
-        if(viVoice) utterance.voice=viVoice;
-        utterance.onstart=()=>{if(el('noiseHint'))el('noiseHint').textContent='🔊 ĐANG ĐỌC: '+message;};
-        utterance.onend=finish;
-        utterance.onerror=(event)=>{
-          finish();
-          if(el('noiseHint'))el('noiseHint').textContent='Không phát được giọng nói ('+(event.error||'lỗi âm thanh')+'). Cô kiểm tra loa và cài giọng đọc tiếng Việt trong Windows nhé.';
-        };
-        synth.speak(utterance);
-        setTimeout(()=>{if(synth.speaking)synth.resume();},500);
-        setTimeout(finish,12000);
-      }catch(err){
-        finish();
-        if(el('noiseHint'))el('noiseHint').textContent='Lỗi phát lời nhắc: '+(err.message||'không xác định');
-      }
-    };
-    const queueSpeech=()=>{
+    try{
+      synth.cancel();
       const voices=synth.getVoices();
-      if(voices.length){speakNow();return;}
-      let done=false;
-      const onVoices=()=>{if(done)return;done=true;synth.removeEventListener('voiceschanged',onVoices);speakNow();};
-      synth.addEventListener('voiceschanged',onVoices);
-      setTimeout(()=>{if(done)return;done=true;synth.removeEventListener('voiceschanged',onVoices);speakNow();},1200);
-    };
-    // Ba nhịp chuông rõ, sau đó đọc lời nhắc bằng giọng nói.
-    if(noiseContext && noiseContext.state==='running'){
-      try{
-        const now=noiseContext.currentTime;
-        const osc=noiseContext.createOscillator();
-        const gain=noiseContext.createGain();
-        osc.type='triangle'; osc.frequency.setValueAtTime(740,now);
-        gain.gain.setValueAtTime(0.0001,now);
-        [0.02,0.34,0.66].forEach(t=>{
-          gain.gain.setValueAtTime(0.0001,now+t);
-          gain.gain.linearRampToValueAtTime(1.0,now+t+0.025);
-          gain.gain.setValueAtTime(1.0,now+t+0.18);
-          gain.gain.linearRampToValueAtTime(0.0001,now+t+0.24);
-        });
-        osc.connect(gain); gain.connect(noiseContext.destination);
-        osc.start(now); osc.stop(now+0.95);
-        setTimeout(queueSpeech,1050);
-      }catch(e){queueSpeech();}
-    }else queueSpeech();
+      const viVoice=voices.find(v=>/^vi([-_]|$)/i.test(v.lang)||/vietnamese|tiếng việt/i.test(v.name));
+      const utterance=new SpeechSynthesisUtterance(message);
+      utterance.lang='vi-VN';
+      if(viVoice)utterance.voice=viVoice;
+      utterance.volume=1;
+      utterance.rate=0.9;
+      utterance.pitch=1.12;
+      let ended=false;
+      const finish=()=>{
+        if(ended)return;
+        ended=true;
+        speaking=false;
+      };
+      utterance.onstart=()=>{
+        if(el('noiseHint'))el('noiseHint').textContent='🔊 ĐANG PHÁT LỜI NHẮC: '+message+(viVoice?'':' (máy chưa có giọng Việt, đang thử giọng mặc định)');
+      };
+      utterance.onend=finish;
+      utterance.onerror=(event)=>{
+        finish();
+        if(el('noiseHint'))el('noiseHint').textContent='Không phát được lời nói: '+(event.error||'lỗi đọc tiếng nói')+'. Cần bật/cài giọng Tiếng Việt trong Windows.';
+      };
+      // Phát giọng nói ngay, không chờ chuông hoặc bộ đếm; tránh trình duyệt bỏ lệnh đọc.
+      synth.speak(utterance);
+      if(synth.paused)synth.resume();
+      setTimeout(()=>{if(speaking&&synth.pending&&!synth.speaking)synth.resume();},700);
+      setTimeout(finish,15000);
+    }catch(err){
+      speaking=false;
+      if(el('noiseHint'))el('noiseHint').textContent='Lỗi phát lời nhắc: '+(err.message||'không xác định');
+    }
   }
   function stopNoiseMeter(){
     if(noiseFrame) cancelAnimationFrame(noiseFrame);
@@ -7649,10 +7631,10 @@ document.addEventListener('DOMContentLoaded',function(){
         lastReminderAt=Date.now();
         sayNoiseReminder(messages[Math.floor(Math.random()*messages.length)]);
       }
-      if(el('noiseHint'))el('noiseHint').textContent='Âm thanh đang vượt ngưỡng. Cô nhắc các em giữ trật tự nhé!';
+      if(el('noiseHint')&&!speaking)el('noiseHint').textContent='Âm thanh đang vượt ngưỡng. Đang phát lời nhắc cho lớp.';
     }else{
       aboveSince=0;
-      if(el('noiseHint'))el('noiseHint').textContent='Âm thanh trong ngưỡng cho phép.';
+      if(el('noiseHint')&&!speaking)el('noiseHint').textContent='Âm thanh trong ngưỡng cho phép.';
     }
     noiseFrame=requestAnimationFrame(measureNoise);
   }
