@@ -3410,6 +3410,13 @@ Bố mẹ vui lòng giữ riêng đường link này và không chia sẻ công 
         player.loop = key === 'duckPond';
         player.volume = key === 'duckPond' ? 0.30 : 0.68;
         await player.play();
+        if (key === 'applause') {
+          window.__lhpApplauseStopTimer = window.__lhpApplauseStopTimer || null;
+          if (window.__lhpApplauseStopTimer) clearTimeout(window.__lhpApplauseStopTimer);
+          window.__lhpApplauseStopTimer = setTimeout(() => {
+            try { player.pause(); player.currentTime = 0; } catch (_) {}
+          }, 1400);
+        }
         return true;
       } catch (error) {
         console.warn('Trình duyệt chưa cho phép phát âm thanh ' + requestedKey + ':', error);
@@ -6036,7 +6043,7 @@ let selectedCompetitionWeek = 1;
 function heartWeekKey(){return String(Math.max(1,Math.min(36,Number(selectedCompetitionWeek)||1)));}
 function getStudentWeekHearts(st,week=selectedCompetitionWeek){
   if(!st.weeklyHearts||typeof st.weeklyHearts!=='object')st.weeklyHearts={};
-  return Math.max(0,Math.floor(Number(st.weeklyHearts[String(week)])||0));
+  return Math.floor(Number(st.weeklyHearts[String(week)])||0);
 }
 function getStudentYearHearts(st){
   let total=0;for(let w=1;w<=36;w++)total+=getStudentWeekHearts(st,w);return total;
@@ -6082,12 +6089,31 @@ function selectCompetitionWeek(value){
 function changeStudentWeeklyHearts(studentId,delta){
   const st=students.find(x=>String(x.id)===String(studentId));if(!st)return;
   const week=heartWeekKey(),before=getStudentWeekHearts(st,week);
-  st.weeklyHearts[week]=Math.max(0,before+(Number(delta)||0));
+  st.weeklyHearts[week]=before+(Number(delta)||0);
   st.flowers=getStudentYearHearts(st);
   saveStudentsToStorage();renderAllViews();
   if(delta>0)playApplauseSound();
   showToast((delta>0?'Đã cộng ':'Đã trừ ')+Math.abs(Number(delta)||0)+' ❤️ cho '+st.name+' · Tuần '+week);
 }
+function bulkChangeClassHearts(delta){
+  const amount=Number(delta)<0?-1:1;
+  if(!Array.isArray(students)||!students.length){showToast('Chưa có học sinh trong danh sách.');return;}
+  const week=heartWeekKey();
+  const action=amount>0?'cộng 1 tim':'trừ 1 tim';
+  if(!confirm('Xác nhận '+action+' cho toàn bộ '+students.length+' học sinh trong Tuần '+week+'?'))return;
+  students.forEach(st=>{
+    if(!st.weeklyHearts||typeof st.weeklyHearts!=='object'||Array.isArray(st.weeklyHearts))st.weeklyHearts={};
+    const before=getStudentWeekHearts(st,week);
+    st.weeklyHearts[week]=before+amount;
+    st.flowers=getStudentYearHearts(st);
+    try{if(typeof recordCompetitionTransaction==='function')recordCompetitionTransaction(st,amount,'Điều chỉnh '+action+' cho cả lớp');}catch(error){console.warn('Không ghi được lịch sử tim:',error);}
+  });
+  saveStudentsToStorage();
+  renderAllViews();
+  if(amount>0)playApplauseSound();
+  showToast('Đã '+(amount>0?'cộng':'trừ')+' 1 tim cho '+students.length+' học sinh · Tuần '+week+'.');
+}
+window.bulkChangeClassHearts=bulkChangeClassHearts;
 function buildHeartWeekRanking(week){
   return students.map(st=>({studentId:String(st.id),studentName:String(st.name||''),team:String(st.team||''),hearts:getStudentWeekHearts(st,week),yearTotal:getStudentYearHearts(st)}))
     .sort((a,b)=>b.hearts-a.hearts||a.studentName.localeCompare(b.studentName,'vi'));
@@ -6190,7 +6216,7 @@ applyCriteriaScore=function(points,criteriaName){
 };
 function changeStudentWeeklyHeartsSilent(st,delta){
   const week=heartWeekKey(),before=getStudentWeekHearts(st,week);
-  st.weeklyHearts[week]=Math.max(0,before+delta);st.flowers=getStudentYearHearts(st);
+  st.weeklyHearts[week]=before+delta;st.flowers=getStudentYearHearts(st);
 }
 const _heartRenderAllViews=renderAllViews;
 renderAllViews=function(){
@@ -6202,7 +6228,7 @@ function installHeartCompetitionUI(){
   const garden=document.getElementById('tab-garden');
   if(garden&&!document.getElementById('heartWeekToolbar')){
     const toolbar=document.createElement('div');toolbar.id='heartWeekToolbar';toolbar.className='heart-week-toolbar';
-    toolbar.innerHTML='<div><b>❤️ BẢNG THEO DÕI TIM THI ĐUA</b><small>Mỗi học sinh bắt đầu từ 0 tim. Mỗi lần bấm + hoặc − điều chỉnh 1 tim trong tuần đang chọn.</small></div><div class="heart-week-actions"><label for="heartWeekSelect">Tuần học</label><select id="heartWeekSelect" onchange="selectCompetitionWeek(this.value)"></select><button type="button" onclick="switchMainTab(\'competition\')">🏆 Tổng kết 36 tuần</button></div>';
+    toolbar.innerHTML='<div><b>❤️ BẢNG THEO DÕI TIM THI ĐUA</b><small>Mỗi học sinh bắt đầu từ 0 tim. Mỗi lần bấm + hoặc − điều chỉnh 1 tim trong tuần đang chọn.</small></div><div class="heart-week-actions"><label for="heartWeekSelect">Tuần học</label><select id="heartWeekSelect" onchange="selectCompetitionWeek(this.value)"></select><button type="button" onclick="bulkChangeClassHearts(1)">＋ Cả lớp cộng 1 tim</button><button type="button" onclick="bulkChangeClassHearts(-1)">－ Cả lớp trừ 1 tim</button><button type="button" onclick="switchMainTab(\'competition\')">🏆 Tổng kết 36 tuần</button></div>';
     const hero=garden.firstElementChild;if(hero)hero.insertAdjacentElement('afterend',toolbar);else garden.prepend(toolbar);
   }
   const comp=document.getElementById('tab-competition');
@@ -7507,8 +7533,8 @@ document.addEventListener('DOMContentLoaded',function(){
   if(!st.weeklyHearts||typeof st.weeklyHearts!=='object'||Array.isArray(st.weeklyHearts))st.weeklyHearts={};
   const before=typeof getStudentWeekHearts==='function'?getStudentWeekHearts(st,week):Math.max(0,Number(st.weeklyHearts[week])||0);
   const requested=chosen.reduce((sum,c)=>sum+(Number(c.points)||0),0);
-  const after=Math.max(0,before+requested),actual=after-before;
-  if(!actual){showToast('Số tim tuần này của học sinh đang là 0 nên không thể trừ thêm.');return;}
+  const after=before+requested,actual=after-before;
+  if(!actual){showToast('Tổng điểm các tiêu chí bằng 0, không có thay đổi.');return;}
   st.weeklyHearts[week]=after;
   st.flowers=typeof getStudentYearHearts==='function'?getStudentYearHearts(st):Math.max(0,(Number(st.flowers)||0)+actual);
   const reasons=chosen.map(c=>c.name),reasonText=reasons.join(' • ');
