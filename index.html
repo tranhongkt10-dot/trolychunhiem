@@ -7486,7 +7486,7 @@ document.addEventListener('DOMContentLoaded',function(){
    const ctx=classroomAudioContext||ensureClassroomAudioContext();if(!ctx)return false;
    const play=()=>{
     const out=getClassroomAudioOutput(ctx)||ctx.destination,now=ctx.currentTime+0.012,master=prefs.volume/100;
-    const notes=kind==='positive'?[{hz:880,start:0,dur:.085,level:.19},{hz:1174.66,start:.105,dur:.11,level:.17}]:[{hz:220,start:0,dur:.15,level:.22}];
+    const notes=kind==='positive'?[{hz:880,start:0,dur:.11,level:.48},{hz:1174.66,start:.13,dur:.14,level:.43}]:[{hz:196,start:0,dur:.20,level:.48}];
     notes.forEach(note=>{
      const osc=ctx.createOscillator(),gain=ctx.createGain(),t=now+note.start;
      osc.type=kind==='positive'?'sine':'triangle';
