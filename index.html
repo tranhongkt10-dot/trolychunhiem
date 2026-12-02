@@ -7475,10 +7475,46 @@ document.addEventListener('DOMContentLoaded',function(){
  const selectedGameCriteria=new Set();
  const $=id=>document.getElementById(id);
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const GARDEN_SOUND_KEY='lhp_garden_heart_sound_v1';
+ function getGardenSoundPrefs(){
+  try{const v=JSON.parse(localStorage.getItem(GARDEN_SOUND_KEY)||'{}');return{enabled:v.enabled!==false,volume:Math.max(0,Math.min(100,Number(v.volume??70))) };}catch(_){return{enabled:true,volume:70};}
+ }
+ function saveGardenSoundPrefs(p){try{localStorage.setItem(GARDEN_SOUND_KEY,JSON.stringify(p));}catch(_){}}
+ function playGardenHeartSound(kind){
+  const prefs=getGardenSoundPrefs();if(!prefs.enabled||prefs.volume<=0)return false;
+  try{
+   const ctx=classroomAudioContext||ensureClassroomAudioContext();if(!ctx)return false;
+   const play=()=>{
+    const out=getClassroomAudioOutput(ctx)||ctx.destination,now=ctx.currentTime+0.012,master=prefs.volume/100;
+    const notes=kind==='positive'?[{hz:880,start:0,dur:.085,level:.19},{hz:1174.66,start:.105,dur:.11,level:.17}]:[{hz:220,start:0,dur:.15,level:.22}];
+    notes.forEach(note=>{
+     const osc=ctx.createOscillator(),gain=ctx.createGain(),t=now+note.start;
+     osc.type=kind==='positive'?'sine':'triangle';
+     osc.frequency.setValueAtTime(note.hz,t);
+     gain.gain.setValueAtTime(.0001,t);
+     gain.gain.linearRampToValueAtTime(note.level*master,t+.008);
+     gain.gain.exponentialRampToValueAtTime(.0001,t+note.dur);
+     osc.connect(gain);gain.connect(out);osc.start(t);osc.stop(t+note.dur+.015);
+    });
+   };
+   if(ctx.state!=='running'){ctx.resume().then(play).catch(()=>{});}else play();
+   return true;
+  }catch(error){console.warn('Không phát được âm thanh Vườn Tim:',error);return false;}
+ }
+ function bindGardenSoundControls(){
+  const enabled=$('gardenHeartSoundEnabled'),volume=$('gardenHeartSoundVolume'),value=$('gardenHeartSoundValue');
+  if(!enabled||!volume)return;
+  const prefs=getGardenSoundPrefs();enabled.checked=prefs.enabled;volume.value=String(prefs.volume);if(value)value.textContent=prefs.volume+'%';
+  enabled.onchange=()=>{const p=getGardenSoundPrefs();p.enabled=enabled.checked;saveGardenSoundPrefs(p);};
+  volume.oninput=()=>{const p=getGardenSoundPrefs();p.volume=Number(volume.value);saveGardenSoundPrefs(p);if(value)value.textContent=p.volume+'%';};
+  const testPlus=$('gardenHeartSoundTestPlus'),testMinus=$('gardenHeartSoundTestMinus');
+  if(testPlus)testPlus.onclick=()=>playGardenHeartSound('positive');
+  if(testMinus)testMinus.onclick=()=>playGardenHeartSound('negative');
+ }
  function ensureModal(){
   if(!$('quickGameScoreModal')){
    const wrap=document.createElement('div');wrap.id='quickGameScoreModal';wrap.className='quick-game-score-overlay';
-   wrap.innerHTML='<div class="quick-game-score-panel" role="dialog" aria-modal="true" aria-labelledby="quickGameScoreTitle"><button type="button" class="quick-score-close" id="quickScoreClose" aria-label="Đóng">×</button><div class="quick-score-student"><img id="quickScoreAvatar" alt="Ảnh học sinh"><div><div class="quick-score-kicker">GHI NHẬN THI ĐUA</div><h2 id="quickGameScoreTitle">Cộng điểm tốt</h2><p id="quickScoreStudentName"></p><small id="quickScoreStudentBalance"></small></div></div><div class="quick-score-tabs"><button type="button" id="quickScorePositiveTab" aria-label="Cộng điểm">＋</button><button type="button" id="quickScoreNegativeTab" aria-label="Trừ điểm">－</button></div><div id="quickScoreCriteriaList" class="quick-score-criteria-list"></div><div class="quick-score-footer"><button type="button" id="quickScoreManageBtn">⚙️ Chỉnh sửa tiêu chí</button><button type="button" id="quickScoreCloseBottom">Đóng</button><button type="button" id="quickScoreConfirm" class="quick-score-confirm">Xác nhận cộng/trừ tim</button></div><div id="quickScoreManagePanel" class="quick-score-manage hidden"><div class="quick-score-manage-head"><b>QUẢN LÝ TIÊU CHÍ</b><button type="button" id="quickScoreAddCriterion">＋ Thêm tiêu chí</button></div><p>Giáo viên có thể thêm, sửa tên, thay đổi điểm hoặc xóa tiêu chí. Thay đổi được lưu theo lớp.</p><div id="quickScoreManageList"></div></div></div>';
+   wrap.innerHTML='<div class="quick-game-score-panel" role="dialog" aria-modal="true" aria-labelledby="quickGameScoreTitle"><button type="button" class="quick-score-close" id="quickScoreClose" aria-label="Đóng">×</button><div class="quick-score-student"><img id="quickScoreAvatar" alt="Ảnh học sinh"><div><div class="quick-score-kicker">GHI NHẬN THI ĐUA</div><h2 id="quickGameScoreTitle">Cộng điểm tốt</h2><p id="quickScoreStudentName"></p><small id="quickScoreStudentBalance"></small></div></div><div class="quick-score-tabs"><button type="button" id="quickScorePositiveTab" aria-label="Cộng điểm">＋</button><button type="button" id="quickScoreNegativeTab" aria-label="Trừ điểm">－</button></div><div id="quickScoreCriteriaList" class="quick-score-criteria-list"></div><div class="quick-score-footer"><button type="button" id="quickScoreManageBtn">⚙️ Chỉnh sửa tiêu chí</button><button type="button" id="quickScoreCloseBottom">Đóng</button><button type="button" id="quickScoreConfirm" class="quick-score-confirm">Xác nhận cộng/trừ tim</button></div><div class="garden-heart-sound-settings" style="margin:12px 0 4px;padding:12px 14px;border:1px solid #dbeafe;border-radius:14px;background:#eff6ff"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><b style="font-size:13px;color:#1e40af">🔊 ÂM THANH VƯỜN TIM</b><label style="display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700"><input id="gardenHeartSoundEnabled" type="checkbox" checked> Bật âm thanh</label></div><div style="display:flex;align-items:center;gap:10px;margin-top:9px"><span style="font-size:12px;font-weight:700">Âm lượng</span><input id="gardenHeartSoundVolume" type="range" min="0" max="100" value="70" style="flex:1;min-width:90px"><b id="gardenHeartSoundValue" style="font-size:12px;min-width:34px">70%</b></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:9px"><button type="button" id="gardenHeartSoundTestPlus" style="padding:6px 10px;border-radius:9px;background:#dcfce7;color:#166534;font-size:12px;font-weight:800">▶ Thử tiếng cộng tim</button><button type="button" id="gardenHeartSoundTestMinus" style="padding:6px 10px;border-radius:9px;background:#fee2e2;color:#991b1b;font-size:12px;font-weight:800">▶ Thử tiếng trừ tim</button></div></div><div id="quickScoreManagePanel" class="quick-score-manage hidden"><div class="quick-score-manage-head"><b>QUẢN LÝ TIÊU CHÍ</b><button type="button" id="quickScoreAddCriterion">＋ Thêm tiêu chí</button></div><p>Giáo viên có thể thêm, sửa tên, thay đổi điểm hoặc xóa tiêu chí. Thay đổi được lưu theo lớp.</p><div id="quickScoreManageList"></div></div></div>';
    document.body.appendChild(wrap);
    $('quickScoreClose').onclick=closeQuickGameScore;$('quickScoreCloseBottom').onclick=closeQuickGameScore;
    wrap.addEventListener('click',e=>{if(e.target===wrap)closeQuickGameScore();});
@@ -7487,6 +7523,7 @@ document.addEventListener('DOMContentLoaded',function(){
    $('quickScoreManageBtn').onclick=()=>{$('quickScoreManagePanel').classList.toggle('hidden');renderQuickScoreManager();};
    $('quickScoreAddCriterion').onclick=addQuickScoreCriterion;
    $('quickScoreConfirm').onclick=applyQuickGameScore;
+   bindGardenSoundControls();
   }
  }
  function criteriaArray(){return activeGameScoreMode==='positive'?customCriteriaPos:customCriteriaNeg;}
@@ -7545,7 +7582,7 @@ document.addEventListener('DOMContentLoaded',function(){
     try{if(typeof window[name]==='function')window[name]();}catch(error){console.error('Không cập nhật được '+name+':',error);}
   });
   try{if(typeof renderAllViews==='function')renderAllViews();}catch(error){console.warn('Một phần màn hình chưa kịp làm mới:',error);}
-  if(actual>0){try{playApplauseSound();}catch(_){}}
+  try{playGardenHeartSound(actual>0?'positive':'negative');}catch(_){}
   showToast('Đã lưu '+(actual>0?'cộng ':'trừ ')+Math.abs(actual)+' tim cho '+st.name+' · Tuần '+week+'. '+reasonText);
   closeQuickGameScore();
  }
